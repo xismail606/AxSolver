@@ -1,3 +1,12 @@
+<!-- ===================== HEADER ===================== -->
+<div align="center">
+  <img 
+    src="https://capsule-render.vercel.app/api?type=waving&color=gradient&text=AxSolver&height=140&section=header"
+    alt="AxSolver Header"
+    width="100%"
+  />
+</div>
+
 # AxSolver — Desktop Version (Python)
 
 Iterative methods solver for linear systems `A·x = b` — the desktop
@@ -70,3 +79,11 @@ No build step — the single `.py` file is the whole application.
 ## License
 
 Released under the [MIT License](../LICENSE).
+
+  <!-- ===================== FOOTER ===================== -->
+  <div align="center">
+    <img 
+      src="https://capsule-render.vercel.app/api?type=waving&color=gradient&height=100&section=footer"
+      width="100%"
+    />
+  </div>
