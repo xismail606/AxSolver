@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, Play, Sigma } from "lucide-react";
+import { ChevronDown, Sigma } from "lucide-react";
 
 /* Scroll state — same behaviour as the reference site's navbar. */
 function useScrolledState() {
@@ -76,11 +76,6 @@ function GithubLink() {
 function SolveSplit({ open, toggleRef, onToggle }) {
   return (
     <div className="nav-download-split">
-      <a href="#solver" className="nav-download-main" aria-label="Jump to the solver">
-        <Play size={15} aria-hidden="true" />
-        <span>Solve now</span>
-      </a>
-      <span className="nav-download-divider" aria-hidden="true" />
       <button
         ref={toggleRef}
         type="button"
@@ -133,7 +128,9 @@ export default function Navbar() {
 
   const navClass = `site-nav${scrolled ? " is-scrolled" : " is-at-top"}`;
   return (
-    <header ref={navRef} className={navClass}>
+    /* translate="no" — see SolverApp: translators corrupting React's DOM can
+       blank an island mid-hydration. */
+    <header ref={navRef} className={navClass} translate="no">
       <div className="nav-inner">
         <Brand />
         <div className="nav-right">

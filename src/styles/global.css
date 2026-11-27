@@ -43,6 +43,12 @@
 /* ===================== Base ===================== */
 html {
   scroll-behavior: smooth;
+  /* Decorative absolute layers (terminal glow, canvas overscan) must never
+     widen the page — this is what made the layout shift sideways on phones
+     and tablets. hidden fallback for old iOS; clip (where supported) so no
+     accidental scroll container is born. */
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -268,7 +274,6 @@ body {
 
   /* ---------- Hero ---------- */
   .hero {
-    padding: 170px 0 60px;
     text-align: center;
     position: relative;
   }
@@ -442,14 +447,39 @@ body {
     top: max(10px, env(safe-area-inset-top, 10px));
     right: 0;
     left: 0;
+    width: 100%;
+    box-sizing: border-box;
     padding-right: max(16px, env(safe-area-inset-right, 16px));
     padding-left: max(16px, env(safe-area-inset-left, 16px));
     pointer-events: none;
     direction: ltr;
   }
 
+  /* Keep the floating nav inside the viewport on phones and tablets, including
+     devices with a camera cutout or rounded screen corners. */
+  @media (max-width: 900px) {
+    .site-nav {
+      top: max(8px, env(safe-area-inset-top, 8px));
+      padding-right: max(12px, env(safe-area-inset-right, 12px));
+      padding-left: max(12px, env(safe-area-inset-left, 12px));
+    }
+    .nav-inner,
+    .site-nav.is-scrolled .nav-inner {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 6px 0 14px;
+      gap: 10px;
+    }
+    .nav-top-actions { gap: 8px; }
+    .nav-download-menu {
+      right: max(12px, env(safe-area-inset-right, 12px));
+      width: min(280px, calc(100vw - 24px));
+    }
+  }
+
   .nav-inner {
     width: min(100%, 1600px);
+    box-sizing: border-box;
     min-height: 50px;
     margin: 0 auto;
     padding: 0 16px 0 18px;
@@ -493,6 +523,7 @@ body {
   .nav-brand {
     min-width: 0;
     flex: 0 1 auto;
+    overflow: hidden;
     gap: 9px;
     color: #ffffff;
     text-decoration: none;
@@ -534,16 +565,105 @@ body {
 
   .nav-right {
     min-width: 0;
+    flex: 0 1 auto;
     display: grid;
     align-items: center;
     direction: ltr;
   }
 
   .nav-top-actions {
+    display: flex;
+    min-width: 0;
+    align-items: center;
     gap: 10px;
     opacity: 1;
     visibility: visible;
     transition: opacity 240ms ease, transform 240ms ease, visibility 240ms ease;
+  }
+
+  /* Compact navbar actions on phones — keep both circular icon buttons
+     concentrically padded inside the pill, and hide the brand tag below
+     380px so the row never crowds. */
+  .nav-github-link,
+  .nav-download-main span,
+  .nav-download-toggle {
+    white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .site-nav {
+      padding-right: max(8px, env(safe-area-inset-right, 8px));
+      padding-left: max(8px, env(safe-area-inset-left, 8px));
+    }
+    .nav-inner,
+    .site-nav.is-scrolled .nav-inner {
+      width: 100%;
+      min-height: 46px;
+      padding: 0 5px 0 12px;
+      gap: 8px;
+    }
+    .nav-brand { flex: 0 1 auto; gap: 6px; }
+    .nav-right, .nav-top-actions { flex: 0 0 auto; gap: 6px; }
+    .nav-brand-mark { width: 26px; height: 28px; }
+    .nav-brand-name { font-size: 15px; }
+    .nav-brand-tag { padding: 4px 6px; font-size: 9px; }
+    .nav-github-link {
+      width: 36px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0;
+    }
+    .nav-github-link span {
+      display: none;
+    }
+    .nav-download-split {
+      min-height: 36px;
+    }
+    .nav-download-toggle {
+      width: 36px;
+      height: 36px;
+      min-height: 36px;
+    }
+    .nav-download-menu {
+      right: max(8px, env(safe-area-inset-right, 8px));
+      width: min(280px, calc(100vw - 16px));
+    }
+  }
+  @media (max-width: 380px) {
+    .nav-brand-tag {
+      display: none;
+    }
+  }
+  @media (max-width: 360px) {
+    .site-nav {
+      padding-right: max(6px, env(safe-area-inset-right, 6px));
+      padding-left: max(6px, env(safe-area-inset-left, 6px));
+    }
+    .nav-inner,
+    .site-nav.is-scrolled .nav-inner {
+      min-height: 42px;
+      padding: 0 4px 0 10px;
+      gap: 6px;
+    }
+    .nav-brand { gap: 4px; }
+    .nav-brand-mark { width: 22px; height: 24px; }
+    .nav-brand-name { font-size: 14px; }
+    .nav-github-link {
+      width: 34px;
+      height: 34px;
+      min-height: 34px;
+    }
+    .nav-download-split {
+      min-height: 34px;
+    }
+    .nav-download-toggle {
+      width: 34px;
+      height: 34px;
+      min-height: 34px;
+    }
+    .nav-download-menu {
+      right: max(6px, env(safe-area-inset-right, 6px));
+      width: calc(100vw - 12px);
+    }
   }
 
   .nav-github-link {
@@ -596,7 +716,8 @@ body {
   }
 
   .nav-download-toggle {
-    width: 34px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: 0;
     cursor: pointer;

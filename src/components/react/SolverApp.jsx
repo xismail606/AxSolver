@@ -8,6 +8,7 @@ import {
   solveIterative,
 } from "../../lib/solver.js";
 import ConvergenceChart from "./ConvergenceChart";
+import ErrorBoundary from "./ErrorBoundary";
 import FormulaPanel from "./FormulaPanel";
 import IterationTable from "./IterationTable";
 
@@ -20,6 +21,9 @@ const CURVE_COLORS = {
 /* System size limits — the user picks any n in this range. */
 const MIN_N = 2;
 const MAX_N = 10;
+
+/* Upper bound for maxIter — history rows and chart points are all kept/rendered. */
+const MAX_ITER_CAP = 100000;
 
 /** Fresh cells: tridiag(1,4,1), b chosen so the exact solution is x = (1,…,1). */
 function template(n) {
@@ -182,6 +186,12 @@ export default function SolverApp() {
       problems.push("Max iterations must be a positive integer.");
       bad.add("maxIter");
     }
+    // The full iteration history is kept in state and rendered as table rows /
+    // chart points — an absurd cap would freeze (or crash) the tab.
+    if (maxIterV !== null && maxIterV > MAX_ITER_CAP) {
+      problems.push(`Max iterations is limited to ${MAX_ITER_CAP.toLocaleString("en-US")} to keep the page responsive.`);
+      bad.add("maxIter");
+    }
     let omegaV = 1.0;
     if (omegaNeeded) {
       omegaV = parseField(omega, "Relaxation ω", problems);
@@ -308,7 +318,11 @@ export default function SolverApp() {
 
   /* ---------------- render ---------------- */
   return (
-    <div className="flex flex-col gap-6">
+    /* translate="no": page translators (Chrome auto-translate etc.) rewrite the
+       translated text nodes, which can corrupt React's hydrated DOM and blank
+       the whole island. Math content must stay verbatim anyway. */
+    <ErrorBoundary>
+      <div className="flex flex-col gap-6" translate="no">
       {/* ============ ONE CARD: input + size + method + parameters ============ */}
       <section className="spot rounded-[18px] border border-white/[0.07] bg-surface p-6">
         <h3 className="mb-5 font-mono text-[12px] uppercase tracking-[0.14em] text-code-faint">
@@ -594,7 +608,8 @@ export default function SolverApp() {
           {isCompare ? compareSummary(result) : `${METHOD_LABEL[method]}: ${result.byMethod[method].message}`}
         </p>
       )}
-    </div>
+      </div>
+    </ErrorBoundary>
   );
 }
 

@@ -42,11 +42,14 @@ export default function FormulaPanel({ method }) {
       <div className="formula-box">
         {shown.map((m, idx) => (
           <div key={m} className={shown.length > 1 ? "katex-secondary" : ""}>
-            <div
-              className="overflow-x-auto text-code-ink"
-              dir="ltr"
-              dangerouslySetInnerHTML={{ __html: render(TEX[m]) }}
-            />
+          <div
+            /* relative keeps KaTeX's absolutely-positioned MathML (screen-reader
+               copy) inside this scroll container — otherwise it escapes the clip
+               and widens the whole page on narrow screens. */
+            className="relative overflow-x-auto text-code-ink"
+            dir="ltr"
+            dangerouslySetInnerHTML={{ __html: render(TEX[m]) }}
+          />
             {compare && (
               <div className="mb-2 font-mono text-[11px] text-code-faint">
                 — {LABEL[m]}
@@ -55,7 +58,7 @@ export default function FormulaPanel({ method }) {
           </div>
         ))}
         <div
-          className="mt-3 overflow-x-auto border-t border-white/[0.07] pt-3 text-code-secondary"
+          className="relative mt-3 overflow-x-auto border-t border-white/[0.07] pt-3 text-code-secondary"
           dir="ltr"
           dangerouslySetInnerHTML={{
             __html: render(CRITERION).replace(
