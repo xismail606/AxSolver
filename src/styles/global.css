@@ -1,0 +1,685 @@
+/*
+  Global styles — Tailwind CSS v4
+  Design tokens and component styling follow the Hash Cracker webpage
+  (Harness-inspired): charcoal surfaces, soft blue accents, aurora hero
+  backdrop, mac-dots terminal windows, Geist / Geist Mono typography.
+*/
+@import "tailwindcss";
+
+@theme {
+  /* ===================== Design tokens ===================== */
+  --color-bg: #08090c;
+  --color-surface: #101216;
+  --color-surface-2: #181b21;
+  --color-ink: #f4f6fa;
+  --color-muted: #b0b8c5;
+  --color-faint: #929cab;
+  --color-border: rgba(255, 255, 255, 0.11);
+  --color-primary: #8eafff;
+  --color-accent: #a9c4ff;
+  --color-success: #55cf8a;
+  --color-error: #ff7386;
+  --color-warning: #f0a53e;
+  --color-code: #15171b;
+  --color-code-ink: #e4e8ee;
+  --color-code-secondary: #c1c9d4;
+  --color-code-faint: #a3adba;
+  --color-code-success: #64d793;
+  --color-on-light: #172033;
+  --color-static-white: #ffffff;
+  --color-focus: #9dbbff;
+  --color-window-close: #f1615e;
+  --color-window-minimize: #f0a53e;
+  --color-window-expand: #4bc74f;
+  --color-nav-glass: rgba(255, 255, 255, 0.2);
+  --color-nav-border: rgba(255, 255, 255, 0.22);
+  --color-nav-muted: rgba(255, 255, 255, 0.72);
+
+  --font-display: "Geist", "Segoe UI", sans-serif;
+  --font-sans: "Geist", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+/* ===================== Base ===================== */
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(142, 175, 255, 0.28);
+}
+
+/* Thin custom scrollbars, matching the reference site */
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border-radius: 99px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35) !important;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+/* ===================== Keyframes (verbatim set from the reference) ========== */
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes term-glow {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes dim-sheen {
+  0%,
+  100% {
+    background-position: 10% 0;
+  }
+  50% {
+    background-position: 90% 0;
+  }
+}
+@keyframes sparkle {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82) rotate(18deg);
+  }
+}
+@keyframes chip-float {
+  0% {
+    transform: translateY(240px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  55% {
+    opacity: 0.85;
+  }
+  82% {
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-160px);
+    opacity: 0;
+  }
+}
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(34px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ===================== Components ===================== */
+@layer components {
+  /* ---------- Buttons (white pill + dark pill) ---------- */
+  .btn-white,
+  .btn-dark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 12px 24px;
+    text-decoration: none;
+    cursor: pointer;
+    position: relative;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      background 0.22s ease,
+      box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.22s ease,
+      color 0.22s ease;
+  }
+  .btn-white {
+    background: var(--color-static-white);
+    color: var(--color-on-light);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  .btn-white:hover {
+    background: #f0f2f7;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 32px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+  .btn-white:active {
+    transform: translateY(1px) scale(0.975);
+    background: #e6e9ef;
+  }
+  .btn-white:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn-dark {
+    background: #151a23;
+    color: var(--color-static-white);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 4px 12px rgba(24, 39, 75, 0.16);
+  }
+  .btn-dark:hover {
+    background: #202a3b;
+    border-color: rgba(255, 255, 255, 0.24);
+    transform: translateY(-2px);
+    color: var(--color-static-white);
+  }
+  .btn-dark:active {
+    transform: translateY(1px) scale(0.975);
+    background: #11151c;
+  }
+  .btn-sm {
+    padding: 8px 18px;
+    font-size: 13px;
+  }
+  .hero .btn-dark {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .hero .btn-dark:hover {
+    border-color: rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .btn-white:focus-visible,
+  .btn-dark:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  /* ---------- Section eyebrow ---------- */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    margin-bottom: 26px;
+  }
+  .eyebrow .spark {
+    color: var(--color-ink);
+    font-size: 13px;
+    animation: sparkle 3s ease-in-out infinite;
+  }
+  .hero .eyebrow,
+  .hero .eyebrow .spark {
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    padding: 170px 0 60px;
+    text-align: center;
+    position: relative;
+  }
+
+  /* Full-bleed hero field that fades into the dark page surface. */
+  .hero-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1560px;
+    z-index: -2;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 82%, transparent 100%);
+  }
+
+  /* Floating activity chips on the hero's left edge */
+  .hero-chips {
+    position: absolute;
+    left: 28px;
+    top: 0;
+    height: 900px;
+    width: 230px;
+    pointer-events: none;
+    opacity: 0.9;
+  }
+  .hero-chip {
+    position: absolute;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(8, 12, 20, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: rgba(224, 236, 250, 0.85);
+    white-space: nowrap;
+    opacity: 0;
+    animation: chip-float var(--dur, 11s) linear var(--delay, 0s) infinite;
+  }
+  .hero-chip b {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  /* ---------- Hero enter animation ---------- */
+  .animate-hero-enter {
+    animation: hero-enter 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* ---------- Gradient sheen on the dim hero line ---------- */
+  .dim-sheen {
+    color: rgba(206, 222, 242, 0.66);
+    background: linear-gradient(100deg, rgba(206, 222, 242, 0.68) 22%, #ffffff 44%, rgba(206, 222, 242, 0.68) 64%);
+    background-size: 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: dim-sheen 7s ease-in-out infinite;
+  }
+
+  /* ---------- Breathing glow behind terminals ---------- */
+  .terminal-glow {
+    position: relative;
+  }
+  .terminal-glow::before {
+    content: "";
+    position: absolute;
+    inset: -56px -84px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(56% 60% at 50% 44%, rgba(84, 135, 206, 0.16), transparent 72%);
+    animation: term-glow 8s ease-in-out infinite;
+  }
+
+  /* ---------- Blinking terminal caret ---------- */
+  .caret {
+    display: inline-block;
+    width: 8px;
+    height: 15px;
+    background: #e5e7eb;
+    vertical-align: -2px;
+    animation: blink 1.05s steps(1) infinite;
+  }
+
+  /* ---------- Pointer spotlight on cards ---------- */
+  @media (hover: hover) and (pointer: fine) {
+    .spot {
+      position: relative;
+    }
+    .spot::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%), rgba(158, 190, 255, 0.09), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+    }
+    .spot:hover::after {
+      opacity: 1;
+    }
+  }
+
+  /* ---------- Scroll reveal ---------- */
+  .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* ---------- Method / size segmented chips ---------- */
+  .chip {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--color-muted);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    user-select: none;
+  }
+  .chip:hover {
+    color: var(--color-ink);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  .chip.is-active {
+    background: var(--color-static-white);
+    color: var(--color-on-light);
+    border-color: var(--color-static-white);
+    font-weight: 600;
+  }
+  .chip:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .chip:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* ---------- KaTeX sizing ---------- */
+  .formula-box .katex-display {
+    margin: 0.45em 0;
+  }
+  .formula-box .katex {
+    font-size: 1.12em;
+  }
+  .formula-box .katex-secondary .katex {
+    font-size: 1em;
+  }
+
+  /* ===================== Fixed glass navbar (verbatim) ===================== */
+  .site-nav {
+    position: fixed;
+    z-index: 50;
+    top: max(10px, env(safe-area-inset-top, 10px));
+    right: 0;
+    left: 0;
+    padding-right: max(16px, env(safe-area-inset-right, 16px));
+    padding-left: max(16px, env(safe-area-inset-left, 16px));
+    pointer-events: none;
+    direction: ltr;
+  }
+
+  .nav-inner {
+    width: min(100%, 1600px);
+    min-height: 50px;
+    margin: 0 auto;
+    padding: 0 16px 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    color: #ffffff;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: width 300ms ease, background 300ms ease, border-color 300ms ease,
+      box-shadow 300ms ease, backdrop-filter 300ms ease;
+    pointer-events: auto;
+  }
+
+  .site-nav.is-scrolled .nav-inner {
+    width: min(100%, 1200px);
+    min-height: 46px;
+    border-color: var(--color-nav-border);
+    background: var(--color-nav-glass);
+    box-shadow: 0 14px 38px rgba(21, 35, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  .nav-brand,
+  .nav-brand-mark,
+  .nav-right,
+  .nav-github-link,
+  .nav-download-split,
+  .nav-download-main,
+  .nav-download-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .nav-brand {
+    min-width: 0;
+    flex: 0 1 auto;
+    gap: 9px;
+    color: #ffffff;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .nav-brand-mark {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    justify-content: center;
+    color: #fff;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .nav-brand-name {
+    overflow: hidden;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    text-overflow: ellipsis;
+  }
+
+  .nav-brand-tag {
+    padding: 4px 7px;
+    color: #18324d;
+    border: 1px solid #ffffff;
+    border-radius: 5px;
+    background: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1;
+  }
+
+  .nav-right {
+    min-width: 0;
+    display: grid;
+    align-items: center;
+    direction: ltr;
+  }
+
+  .nav-top-actions {
+    gap: 10px;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 240ms ease, transform 240ms ease, visibility 240ms ease;
+  }
+
+  .nav-github-link {
+    min-height: 36px;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 12px;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 180ms ease, transform 180ms ease, border-color 180ms ease;
+  }
+
+  .nav-github-link:hover {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.02);
+    transform: translateY(-1px);
+  }
+
+  .nav-download-split {
+    min-height: 36px;
+    overflow: hidden;
+    color: #13263a;
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  }
+
+  .nav-download-main,
+  .nav-download-toggle {
+    min-height: 36px;
+    justify-content: center;
+    color: #13263a;
+    background: transparent;
+    text-decoration: none;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  .nav-download-main {
+    gap: 7px;
+    padding: 0 11px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .nav-download-toggle {
+    width: 34px;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .nav-download-main:hover,
+  .nav-download-toggle:hover {
+    color: #102d4b;
+    background: #eaf0f6;
+  }
+
+  .nav-download-divider {
+    width: 1px;
+    height: 20px;
+    flex: 0 0 auto;
+    background: #d7dfe8;
+  }
+
+  .nav-download-menu {
+    position: absolute;
+    z-index: 51;
+    top: calc(100% + 9px);
+    right: max(16px, calc((100vw - 1200px) / 2 + 16px));
+    width: min(280px, calc(100vw - 32px));
+    padding: 8px;
+    border: 1px solid rgba(30, 35, 44, 0.12);
+    border-radius: 18px;
+    color: #1e232c;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 20px 48px rgba(21, 35, 58, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    pointer-events: auto;
+    animation: menu-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .nav-download-menu[hidden] {
+    display: none;
+  }
+
+  .nav-download-option {
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 11px;
+    color: #1e232c;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .nav-download-option small {
+    color: var(--color-faint);
+    font-size: 12px;
+    font-weight: 450;
+  }
+
+  .nav-download-option:hover {
+    color: var(--color-primary);
+    background: rgba(77, 107, 254, 0.08);
+  }
+
+  .nav-download-option:focus-visible,
+  .nav-brand:focus-visible,
+  .nav-github-link:focus-visible,
+  .nav-download-main:focus-visible,
+  .nav-download-toggle:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  /* ---------- KaTeX block sizing ---------- */
+  .formula-box .katex-display {
+    margin: 0.45em 0;
+  }
+  .formula-box .katex {
+    font-size: 1.12em;
+  }
+  .formula-box .katex-secondary .katex {
+    font-size: 1em;
+  }
+}

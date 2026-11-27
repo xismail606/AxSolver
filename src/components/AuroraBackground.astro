@@ -1,0 +1,473 @@
+---
+/* Animated fluid-silk / aurora hero background.
+   Canvas 2D only, rendered at low resolution and smoothed by CSS blur. */
+---
+
+<div class="aurora" aria-hidden="true" data-aurora>
+  <canvas class="aurora-canvas"></canvas>
+</div>
+
+<style>
+  .aurora {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(-1 * var(--page-top-offset, 0px));
+    height: min(128vh, 1180px);
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    isolation: isolate;
+    /* Static fallback for first paint / no-JS. */
+    background:
+      radial-gradient(115% 85% at 12% -8%, rgba(166, 190, 216, 0.28), transparent 58%),
+      radial-gradient(80% 60% at 82% -6%, rgba(235, 243, 250, 0.14), transparent 62%),
+      linear-gradient(180deg, #070a11 0%, #0a111c 52%, #070a11 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 56%, rgba(0, 0, 0, 0.7) 78%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 56%, rgba(0, 0, 0, 0.7) 78%, transparent 100%);
+  }
+
+  .aurora-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: blur(22px) saturate(1.06);
+    transform: scale(1.07);
+    transform-origin: 50% 0%;
+  }
+
+  @media (max-width: 767px) {
+    .aurora {
+      height: min(112vh, 820px);
+    }
+
+    .aurora-canvas {
+      filter: blur(14px) saturate(1.06);
+    }
+  }
+</style>
+
+<script>
+  const PALETTES = {
+    dark: {
+      base: [7, 10, 17],
+      mid: [32, 55, 83],
+      light: [166, 190, 216],
+      high: [235, 243, 250],
+    },
+    light: {
+      base: [243, 246, 251],
+      mid: [198, 214, 233],
+      light: [255, 255, 255],
+      high: [255, 255, 255],
+    },
+  };
+
+  /* --------------------------- seeded value noise --------------------------- */
+  const PERM = new Uint8Array(512);
+
+  function seedPermutation() {
+    let state = 0x9e3779b9 >>> 0;
+    const random = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const table = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) table[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const j = (random() * (i + 1)) | 0;
+      const tmp = table[i];
+      table[i] = table[j];
+      table[j] = tmp;
+    }
+    for (let i = 0; i < 512; i++) PERM[i] = table[i & 255];
+  }
+  seedPermutation();
+
+  function noise2(x, y) {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const xf = x - xi;
+    const yf = y - yi;
+    const x0 = xi & 255;
+    const y0 = yi & 255;
+    const x1 = (x0 + 1) & 255;
+    const y1 = (y0 + 1) & 255;
+
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+
+    const a = PERM[x0];
+    const b = PERM[x1];
+
+    const h00 = PERM[(a + y0) & 255];
+    const h10 = PERM[(b + y0) & 255];
+    const h01 = PERM[(a + y1) & 255];
+    const h11 = PERM[(b + y1) & 255];
+
+    const nx0 = h00 + (h10 - h00) * u;
+    const nx1 = h01 + (h11 - h01) * u;
+    return (nx0 + (nx1 - nx0) * v) / 255;
+  }
+
+  function fbm(x, y) {
+    let sum = 0;
+    let amp = 0.5;
+    let freq = 1;
+    for (let i = 0; i < 3; i++) {
+      sum += amp * noise2(x * freq, y * freq);
+      freq *= 2.03;
+      amp *= 0.5;
+    }
+    return sum / 0.875;
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    let t = (x - edge0) / (edge1 - edge0);
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    return t * t * (3 - 2 * t);
+  }
+
+  /* ------------------------------ theme detection ---------------------------- */
+  function prefersLightTheme() {
+    const root = document.documentElement;
+    const attrTheme = (
+      root.getAttribute("data-theme") ||
+      root.getAttribute("data-bs-theme") ||
+      ""
+    ).toLowerCase();
+
+    if (attrTheme.includes("light")) return true;
+    if (attrTheme.includes("dark")) return false;
+
+    const classes = root.classList;
+    if (
+      classes.contains("light") ||
+      classes.contains("theme-light") ||
+      classes.contains("light-theme")
+    ) {
+      return true;
+    }
+    if (
+      classes.contains("dark") ||
+      classes.contains("theme-dark") ||
+      classes.contains("dark-theme")
+    ) {
+      return false;
+    }
+
+    // Fall back to the rendered page background.
+    try {
+      const bg = window.getComputedStyle(document.body).backgroundColor;
+      const match = bg.match(/rgba?\(([^)]+)\)/);
+      if (match) {
+        const parts = match[1].split(",").map(Number);
+        const alpha = parts.length > 3 ? parts[3] : 1;
+        if (alpha < 0.5) return false;
+        const luminance =
+          (0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]) / 255;
+        return luminance > 0.6;
+      }
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
+
+  /* --------------------------------- one layer ------------------------------- */
+  function createAurora(layer) {
+    const canvas = layer.querySelector("canvas.aurora-canvas");
+    if (!(canvas instanceof HTMLCanvasElement)) return () => {};
+
+    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
+    if (!ctx) return () => {};
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    let width = 0;
+    let height = 0;
+    let image = null;
+    let pixels = null;
+    let palette = prefersLightTheme() ? PALETTES.light : PALETTES.dark;
+
+    let phase = 0;
+    let rafId = 0;
+    let lastDraw = 0;
+    let running = false;
+    let onScreen = true;
+    let destroyed = false;
+    let resizeTimer = 0;
+
+    function resize() {
+      if (destroyed) return;
+
+      const rect = layer.getBoundingClientRect();
+      const layerWidth = Math.max(1, rect.width || window.innerWidth);
+      const layerHeight = Math.max(1, rect.height || window.innerHeight);
+
+      let nextWidth = Math.round(
+        Math.min(320, Math.max(120, window.innerWidth / 5.5))
+      );
+      let nextHeight = Math.round((nextWidth * layerHeight) / layerWidth);
+
+      const maxPixels = 40000;
+      if (nextWidth * nextHeight > maxPixels) {
+        const scale = Math.sqrt(maxPixels / (nextWidth * nextHeight));
+        nextWidth = Math.floor(nextWidth * scale);
+        nextHeight = Math.floor(nextHeight * scale);
+      }
+
+      nextWidth = Math.max(2, nextWidth);
+      nextHeight = Math.max(2, nextHeight);
+
+      if (nextWidth === width && nextHeight === height) {
+        if (motionQuery.matches && !running) renderFrame(phase);
+        return;
+      }
+
+      width = nextWidth;
+      height = nextHeight;
+      canvas.width = width;
+      canvas.height = height;
+
+      image = ctx.createImageData(width, height);
+      pixels = image.data;
+      for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+
+      if (!running) renderFrame(phase);
+    }
+
+    function scheduleResize() {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = 0;
+        resize();
+      }, 120);
+    }
+
+    function renderFrame(t) {
+      if (!image || !pixels) return;
+
+      const data = pixels;
+      const bR = palette.base[0];
+      const bG = palette.base[1];
+      const bB = palette.base[2];
+      const mR = palette.mid[0];
+      const mG = palette.mid[1];
+      const mB = palette.mid[2];
+      const lR = palette.light[0];
+      const lG = palette.light[1];
+      const lB = palette.light[2];
+      const hR = palette.high[0];
+      const hG = palette.high[1];
+      const hB = palette.high[2];
+
+      const invW = 1 / Math.max(1, width - 1);
+      const invH = 1 / Math.max(1, height - 1);
+      let offset = 0;
+
+      for (let y = 0; y < height; y++) {
+        const v = y * invH;
+
+        for (let x = 0; x < width; x++) {
+          const u = x * invW;
+
+          const sx = u * 2.35 + v * 0.4;
+          const sy = v * 1.25 + u * 0.5;
+          const n1 = fbm(sx + 1.3, sy + t);
+          const n2 = fbm(
+            sx + n1 * 1.8 + 4.7,
+            sy + n1 * 1.2 + t * 0.85
+          );
+          const raw = fbm(
+            sx * 0.88 + n2 * 2.1,
+            sy * 0.88 - n2 * 1.7 + 9.1
+          );
+
+          let f = (raw - 0.46) * 2.85 + 0.5;
+          if (f < 0) f = 0;
+          else if (f > 1) f = 1;
+
+          const diag = Math.min(1, Math.max(0, 1.28 - (u * 0.55 + v * 0.9)));
+          const floor = Math.min(1, Math.max(0, 1.4 - v * 1.45));
+
+          const haze = smoothstep(0.22, 0.62, f) * (0.5 + 0.75 * diag);
+          const light =
+            smoothstep(0.5, 0.88, f) * (0.18 + diag) * (0.25 + 0.85 * floor);
+          const high =
+            smoothstep(0.7, 0.96, f) * diag * (0.2 + 0.9 * floor) * 0.9;
+
+          let r = bR + (mR - bR) * haze;
+          let g = bG + (mG - bG) * haze;
+          let b = bB + (mB - bB) * haze;
+
+          r += (lR - r) * light;
+          g += (lG - g) * light;
+          b += (lB - b) * light;
+
+          r += (hR - r) * high;
+          g += (hG - g) * high;
+          b += (hB - b) * high;
+
+          const edgeU = smoothstep(0, 0.16, u);
+          const edgeU2 = smoothstep(0, 0.16, 1 - u);
+          const edgeV = smoothstep(0, 0.1, v);
+          const vig = 0.9 + 0.1 * (edgeU * edgeU2 * edgeV);
+
+          data[offset] = r * vig;
+          data[offset + 1] = g * vig;
+          data[offset + 2] = b * vig;
+          offset += 4;
+        }
+      }
+
+      ctx.putImageData(image, 0, 0);
+    }
+
+    function tick(now) {
+      if (!running) return;
+      rafId = window.requestAnimationFrame(tick);
+
+      if (now - lastDraw < 33) return;
+      const dt = lastDraw ? Math.min(now - lastDraw, 100) : 33;
+      lastDraw = now;
+
+      phase += dt * 0.000045;
+      renderFrame(phase);
+    }
+
+    function start() {
+      if (running || destroyed || motionQuery.matches) return;
+      if (!image) resize();
+      if (!image) return;
+      running = true;
+      lastDraw = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function stop() {
+      running = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = 0;
+      lastDraw = 0;
+    }
+
+    function sync() {
+      const shouldRun = !destroyed && onScreen && !document.hidden;
+      if (shouldRun && !motionQuery.matches) start();
+      else stop();
+    }
+
+    function onVisibilityChange() {
+      sync();
+    }
+
+    function onMotionChange() {
+      if (motionQuery.matches) {
+        stop();
+        renderFrame(phase);
+      } else {
+        sync();
+      }
+    }
+
+    let themeObserver = null;
+    function onThemeChange() {
+      const next = prefersLightTheme() ? PALETTES.light : PALETTES.dark;
+      if (next === palette) return;
+      palette = next;
+      if (!running) renderFrame(phase);
+    }
+
+    let resizeObserver = null;
+    let intersectionObserver = null;
+
+    if ("IntersectionObserver" in window) {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          onScreen = entry ? entry.isIntersecting : true;
+          sync();
+        },
+        { rootMargin: "80px 0px" }
+      );
+      intersectionObserver.observe(layer);
+    }
+
+    if ("ResizeObserver" in window) {
+      resizeObserver = new ResizeObserver(scheduleResize);
+      resizeObserver.observe(layer);
+    }
+    window.addEventListener("resize", scheduleResize, { passive: true });
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (motionQuery.addEventListener) {
+      motionQuery.addEventListener("change", onMotionChange);
+    } else if (motionQuery.addListener) {
+      motionQuery.addListener(onMotionChange);
+    }
+
+    if ("MutationObserver" in window) {
+      themeObserver = new MutationObserver(onThemeChange);
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme", "data-bs-theme", "class"],
+      });
+    }
+
+    resize();
+
+    if (motionQuery.matches) {
+      renderFrame(phase);
+    } else {
+      sync();
+    }
+
+    return function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      stop();
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = 0;
+      if (intersectionObserver) intersectionObserver.disconnect();
+      if (resizeObserver) resizeObserver.disconnect();
+      if (themeObserver) themeObserver.disconnect();
+      intersectionObserver = null;
+      resizeObserver = null;
+      themeObserver = null;
+      window.removeEventListener("resize", scheduleResize);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (motionQuery.removeEventListener) {
+        motionQuery.removeEventListener("change", onMotionChange);
+      } else if (motionQuery.removeListener) {
+        motionQuery.removeListener(onMotionChange);
+      }
+      image = null;
+      pixels = null;
+    };
+  }
+
+  const teardowns = [];
+  document.querySelectorAll("[data-aurora]").forEach((layer) => {
+    if (layer.dataset.auroraBound === "true") return;
+    layer.dataset.auroraBound = "true";
+    teardowns.push(createAurora(layer));
+  });
+
+  function teardownAurora() {
+    while (teardowns.length) {
+      const destroy = teardowns.pop();
+      if (typeof destroy === "function") destroy();
+    }
+  }
+
+  window.addEventListener("pagehide", teardownAurora, { once: true });
+  document.addEventListener("astro:before-swap", teardownAurora);
+</script>

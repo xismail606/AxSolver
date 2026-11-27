@@ -1,0 +1,75 @@
+---
+import "../styles/global.css";
+---
+
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>AxSolver — Iterative Methods for A·x = b</title>
+    <meta
+      name="description"
+      content="Solve linear systems with Gauss-Jacobi, Gauss-Seidel and SOR — step-by-step iterations, ∞-norm stopping criterion and log-scale convergence charts. Math 5 · Numerical Analysis."
+    />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="theme-color" content="#08090c" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238eafff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 17 10 11 4 5'/%3E%3Cline x1='12' y1='19' x2='20' y2='19'/%3E%3C/svg%3E"
+    />
+
+    <!-- Fonts — same family as the reference design -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <slot />
+
+    <script>
+      /* ===================== Scroll reveal ===================== */
+      const reduced =
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const revealEls = document.querySelectorAll(".reveal");
+      if (reduced || !("IntersectionObserver" in window)) {
+        revealEls.forEach((el) => el.classList.add("in"));
+      } else {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("in");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: "0px 0px -6% 0%" }
+        );
+        revealEls.forEach((el) => io.observe(el));
+      }
+
+      /* ===================== Pointer spotlight on cards ===================== */
+      const finePointer =
+        window.matchMedia &&
+        window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+      if (finePointer && !reduced) {
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            const card = event.target?.closest?.(".spot");
+            if (!card) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+            card.style.setProperty("--my", `${event.clientY - rect.top}px`);
+          },
+          { passive: true }
+        );
+      }
+    </script>
+  </body>
+</html>
