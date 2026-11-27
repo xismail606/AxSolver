@@ -355,6 +355,14 @@ body {
     background: radial-gradient(56% 60% at 50% 44%, rgba(84, 135, 206, 0.16), transparent 72%);
     animation: term-glow 8s ease-in-out infinite;
   }
+  /* main only gains side margins above ~1320px; below that the 84px horizontal
+     overhang pokes past the viewport and widens the page (the dark sideways
+     band on phones and tablets). Keep the vertical spread, shrink the sides. */
+  @media (max-width: 1320px) {
+    .terminal-glow::before {
+      inset: -56px -20px;
+    }
+  }
 
   /* ---------- Blinking terminal caret ---------- */
   .caret {
@@ -791,6 +799,34 @@ body {
   .nav-download-toggle:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 3px;
+  }
+
+  /* Final compact layout overrides: one uncluttered row within the viewport.
+     Layout-only — colour stays with the base rules: transparent at rest,
+     glass pill once scrolled (same behaviour as desktop). */
+  @media (max-width: 900px) {
+    .site-nav {
+      right: 0;
+      left: 0;
+      width: auto;
+      padding-inline: max(10px, env(safe-area-inset-left, 10px)) max(10px, env(safe-area-inset-right, 10px));
+    }
+    .nav-inner,
+    .site-nav.is-scrolled .nav-inner {
+      width: 100%;
+      min-width: 0;
+      padding-inline: 12px;
+      gap: 8px;
+    }
+    .nav-brand { flex: 1 1 auto; }
+    .nav-right, .nav-top-actions { flex: 0 0 auto; }
+    .nav-download-split {
+      width: 42px;
+      height: 42px;
+      min-height: 42px;
+      flex: 0 0 42px;
+    }
+    .nav-download-toggle { width: 40px; height: 40px; min-height: 40px; flex: 0 0 40px; }
   }
 
   /* ---------- KaTeX block sizing ---------- */
