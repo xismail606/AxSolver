@@ -128,14 +128,17 @@ export function dominanceFlags(A) {
 }
 
 /**
- * Search all row permutations (n ≤ 6, at most 720) for one that removes every
- * zero from the diagonal and is (strictly/weakly) diagonally dominant.
+ * Search row permutations for one that removes every zero from the diagonal
+ * and is (strictly/weakly) diagonally dominant. Exhaustive over all n!
+ * permutations for n ≤ EXHAUSTIVE_MAX_N; larger systems use a greedy
+ * assignment heuristic instead.
  *
  * @returns {{ perm: number[]|null, kind: "strict"|"weak"|"nonzero"|null }}
- *   perm[i] = source row of the new row i.
+ *   perm[i] = source row of the new row i (null → no usable diagonal).
  */
 export function findDominantPermutation(A) {
   const n = A.length;
+  if (n > EXHAUSTIVE_MAX_N) return greedyDominantPermutation(A);
   const idx = Array.from({ length: n }, (_, i) => i);
   let best = { score: -1, perm: null, kind: null };
 
@@ -166,6 +169,46 @@ export function findDominantPermutation(A) {
     if (weak && best.score < 1) best = { score: 1, perm, kind: "weak" };
   }
   return { perm: best.perm, kind: best.kind };
+}
+
+/* Exhaustive permutation search is factorial — cap it and fall back to a
+   greedy assignment for larger systems. */
+const EXHAUSTIVE_MAX_N = 8;
+
+/**
+ * O(n²) fallback for large n: for each diagonal position pick the unused row
+ * with the best dominance margin at that spot (|candidate diagonal| minus the
+ * rest of the row), matching the exhaustive search's strict/weak semantics.
+ */
+function greedyDominantPermutation(A) {
+  const rowSum = (row) => row.reduce((s, v) => s + Math.abs(v), 0);
+  const n = A.length;
+  const used = Array(n).fill(false);
+  const perm = Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    let bestR = -1;
+    let bestScore = -Infinity;
+    for (let r = 0; r < n; r++) {
+      if (used[r]) continue;
+      // margin if row r sat on the diagonal at position i
+      const score = 2 * Math.abs(A[r][i]) - rowSum(A[r]);
+      if (score > bestScore) {
+        bestScore = score;
+        bestR = r;
+      }
+    }
+    if (A[bestR][i] === 0) return { perm: null, kind: null };
+    used[bestR] = true;
+    perm[i] = bestR;
+  }
+  let strict = true;
+  let weak = true;
+  for (let i = 0; i < n; i++) {
+    const off = rowSum(A[perm[i]]) - Math.abs(A[perm[i]][i]);
+    if (!(Math.abs(A[perm[i]][i]) > off)) strict = false;
+    if (!(Math.abs(A[perm[i]][i]) >= off)) weak = false;
+  }
+  return { perm, kind: strict ? "strict" : weak ? "weak" : "nonzero" };
 }
 
 /** All permutations of an index array (Lehmer order — order is irrelevant). */

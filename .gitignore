@@ -1,7 +1,20 @@
+# node / build output
 node_modules/
 dist/
 .astro/
 npm-debug.log*
-.DS_Store
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# env files
 .env
 .env.*
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

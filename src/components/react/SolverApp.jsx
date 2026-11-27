@@ -17,6 +17,10 @@ const CURVE_COLORS = {
   sor: "#55cf8a",    // success
 };
 
+/* System size limits — the user picks any n in this range. */
+const MIN_N = 2;
+const MAX_N = 10;
+
 /** Fresh cells: tridiag(1,4,1), b chosen so the exact solution is x = (1,…,1). */
 function template(n) {
   const A = Array.from({ length: n }, (_, i) =>
@@ -101,23 +105,33 @@ export default function SolverApp() {
   const cols = Array.from({ length: n }, (_, j) => j);
 
   /* ---------------- field helpers ---------------- */
-  const setCell = (kind, i, j, value) => {
+  /* Matrix cells and vector cells have different shapes, so each gets its
+     own setter. A shared (kind, i, j, value) signature previously let the
+     b/x0 call sites pass the value into `j`, storing undefined in the state. */
+  const setA = (i, j, value) => {
     setCells((prev) => {
-      const next = {
-        A: prev.A.map((row) => row.slice()),
-        b: prev.b.slice(),
-        x0: prev.x0.slice(),
-      };
-      if (kind === "A") next.A[i][j] = value;
-      else if (kind === "b") next.b[i] = value;
-      else next.x0[i] = value;
-      return next;
+      const A = prev.A.map((row) => row.slice());
+      A[i][j] = value;
+      return { ...prev, A };
+    });
+  };
+
+  /* key is "b" or "x0" — single-index vectors. */
+  const setVec = (key, i, value) => {
+    setCells((prev) => {
+      const vec = prev[key].slice();
+      vec[i] = value;
+      return { ...prev, [key]: vec };
     });
   };
 
   const changeSize = (newN) => {
-    setN(newN);
-    setCells((prev) => resizeCells(prev, newN));
+    const v = Math.round(Number(newN));
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.min(MAX_N, Math.max(MIN_N, v));
+    if (clamped === n) return;
+    setN(clamped);
+    setCells((prev) => resizeCells(prev, clamped));
     setInvalid(new Set());
     setNotice(null);
     // NOTE: results are intentionally NOT cleared — the effect below
@@ -327,7 +341,7 @@ export default function SolverApp() {
                       inputMode="decimal"
                       spellCheck={false}
                       value={cells.A[i][j]}
-                      onChange={(e) => setCell("A", i, j, e.target.value)}
+                      onChange={(e) => setA(i, j, e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && solve()}
                       className={cellClass(invalid.has(`A-${i}-${j}`))}
                       aria-label={`A row ${i + 1} column ${j + 1}`}
@@ -346,7 +360,7 @@ export default function SolverApp() {
                     inputMode="decimal"
                     spellCheck={false}
                     value={v}
-                    onChange={(e) => setCell("b", i, e.target.value)}
+                    onChange={(e) => setVec("b", i, e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && solve()}
                     className={cellClass(invalid.has(`b-${i}`))}
                     aria-label={`b row ${i + 1}`}
@@ -363,7 +377,7 @@ export default function SolverApp() {
                     inputMode="decimal"
                     spellCheck={false}
                     value={v}
-                    onChange={(e) => setCell("x0", i, e.target.value)}
+                    onChange={(e) => setVec("x0", i, e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && solve()}
                     className={cellClass(invalid.has(`x0-${i}`))}
                     aria-label={`initial guess entry ${i + 1}`}
@@ -390,18 +404,39 @@ export default function SolverApp() {
           {/* ---- size / method / parameters (merged into the same card) ---- */}
           <div className="flex flex-col gap-4 lg:border-l lg:border-white/[0.06] lg:pl-6">
             <ControlBlock title="system size (n)">
-              <div className="flex flex-wrap gap-2">
-                {[2, 3, 4, 5, 6].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    className={`chip ${n === v ? "is-active" : ""}`}
-                    onClick={() => changeSize(v)}
-                  >
-                    {v}×{v}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-dark btn-sm px-3"
+                  onClick={() => changeSize(n - 1)}
+                  disabled={n <= MIN_N}
+                  aria-label="decrease system size"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min={MIN_N}
+                  max={MAX_N}
+                  value={n}
+                  onChange={(e) => e.target.value !== "" && changeSize(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && solve()}
+                  className="h-11 w-[72px] rounded-lg border border-white/10 bg-code px-2 text-center font-mono text-[15px] text-code-ink outline-none transition-colors focus:border-primary/70 focus:ring-1 focus:ring-primary/40"
+                  aria-label="system size n"
+                />
+                <button
+                  type="button"
+                  className="btn-dark btn-sm px-3"
+                  onClick={() => changeSize(n + 1)}
+                  disabled={n >= MAX_N}
+                  aria-label="increase system size"
+                >
+                  +
+                </button>
               </div>
+              <p className="mt-2 font-mono text-[10.5px] text-faint">
+                pick any size from {MIN_N} to {MAX_N} — resizing keeps your entries
+              </p>
             </ControlBlock>
 
             <ControlBlock title="method">
