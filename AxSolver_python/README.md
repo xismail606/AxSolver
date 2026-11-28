@@ -13,6 +13,18 @@ Iterative methods solver for linear systems `A·x = b` — the desktop
 deliverable of the Math 5 (Numerical Analysis) project. The same solver also
 exists as a web app in the repository root (Astro + React).
 
+## Screenshots
+
+<p align="center">
+  <img src="../docs/desktop-solve.png" alt="Desktop version — light theme" width="760" /><br/>
+  <sub><b>Light theme</b> — the 4×4 example solved with Gauss-Jacobi (13 iterations at ε = 1e-4)</sub>
+</p>
+
+<p align="center">
+  <img src="../docs/desktop-dark.png" alt="Desktop version — dark theme" width="760" /><br/>
+  <sub><b>Dark theme ("Tokyo Night")</b> — one click restyles every widget, the charts and the title bar</sub>
+</p>
+
 ## What it does
 
 Solves `A·x = b` with three classical fixed-point iterations:

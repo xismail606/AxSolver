@@ -10,6 +10,9 @@ __pycache__/
 .venv/
 venv/
 
+# throwaway screenshot-capture driver (docs/*.png are the kept artifacts)
+.tmp_shots/
+
 # env files
 .env
 .env.*

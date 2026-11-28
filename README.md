@@ -42,6 +42,28 @@ Shared numerical behaviour in both versions:
 - **Step-by-step iteration table** (every iterate `x^(k)` and its error) and a
   **log-scale convergence chart** (error vs. iteration).
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/web-solve.png" alt="Web version — solving the 4×4 example with Gauss-Jacobi" width="820" /><br/>
+  <sub><b>Web version</b> — system input, update rule and the Gauss-Jacobi convergence history (13 iterations at ε = 1e-4)</sub>
+</p>
+
+<p align="center">
+  <img src="docs/web-compare.png" alt="Web version — Compare All Methods" width="820" /><br/>
+  <sub><b>Compare All Methods</b> — Jacobi 13 · Gauss-Seidel 6 · SOR (ω = 1.25) 9 iterations, with the fastest one highlighted</sub>
+</p>
+
+<p align="center">
+  <img src="docs/desktop-solve.png" alt="Desktop version — light theme" width="760" /><br/>
+  <sub><b>Desktop version (Python)</b> — light theme, with the formula panel, iteration table and convergence plot</sub>
+</p>
+
+<p align="center">
+  <img src="docs/desktop-dark.png" alt="Desktop version — dark theme" width="760" /><br/>
+  <sub><b>Desktop version (Python)</b> — the same solve in the dark "Tokyo Night" theme</sub>
+</p>
+
 ## Web version
 
 ### Features
@@ -102,6 +124,7 @@ src/
     Navbar.jsx
   lib/solver.js                numerical engine (JS port of the desktop solver)
 AxSolver_python/               desktop version (Python)
+docs/                          screenshots used by the READMEs
 ```
 
 ## License
