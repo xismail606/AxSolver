@@ -113,6 +113,10 @@ function JumpMenu({ menuRef, closeMenu, open }) {
         <span>Convergence chart</span>
         <small>log-scale error plot</small>
       </a>
+      <a href="#saved" onClick={closeMenu} className="nav-download-option">
+        <span>Saved solutions</span>
+        <small>kept in this browser</small>
+      </a>
     </nav>
   );
 }

@@ -1,6 +1,13 @@
 import { fmt6, fmtErr } from "../../lib/solver.js";
 
-const SUBSCRIPTS = "₁₂₃₄₅₆";
+const SUB_DIGITS = "₀₁₂₃₄₅₆₇₈₉";
+
+/* 7…10 have no single subscript glyph — build them digit by digit (x₁₀). */
+const subscript = (value) =>
+  String(value)
+    .split("")
+    .map((digit) => SUB_DIGITS[Number(digit)] ?? digit)
+    .join("");
 
 /**
  * Step-by-step iteration table: k, x₁ … xₙ (6 decimals) and the ∞-norm error.
@@ -30,7 +37,7 @@ export default function IterationTable({ history, n }) {
                   key={j}
                   className="border-b border-white/[0.07] px-4 py-2.5 font-medium"
                 >
-                  x{SUBSCRIPTS[j]}
+                  x{subscript(j + 1)}
                 </th>
               ))}
               <th className="border-b border-white/[0.07] px-4 py-2.5 font-medium">
