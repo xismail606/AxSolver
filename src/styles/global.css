@@ -437,6 +437,40 @@ body {
     cursor: not-allowed;
   }
 
+  /* ---------- Compact icon buttons (saved-solution actions) ---------- */
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-muted);
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .icon-btn:hover {
+    color: var(--color-ink);
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .icon-btn-danger:hover {
+    color: var(--color-error);
+    border-color: rgba(255, 115, 134, 0.45);
+    background: rgba(255, 115, 134, 0.08);
+  }
+
+  .btn-dark:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+  }
+
   /* ---------- KaTeX sizing ---------- */
   .formula-box .katex-display {
     margin: 0.45em 0;
@@ -838,5 +872,161 @@ body {
   }
   .formula-box .katex-secondary .katex {
     font-size: 1em;
+  }
+}
+
+/* ===================== Print report =====================
+   The saved/current solve is printed from a hidden .print-sheet: the live UI
+   disappears, the report takes the page and the browser's own print dialog
+   offers "Save as PDF". Unlayered rules win over Tailwind utilities. */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  body {
+    color: #0b1220 !important;
+  }
+
+  .bg-light,
+  .hero-bg,
+  header.site-nav,
+  footer,
+  .hero,
+  .live-ui {
+    display: none !important;
+  }
+
+  main {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #solver {
+    padding: 0 !important;
+  }
+
+  .print-sheet {
+    display: block !important;
+    color: #0b1220;
+    font-family: "Geist", system-ui, -apple-system, sans-serif;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .print-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid #0b1220;
+  }
+  .print-sheet h1 {
+    margin: 0 0 2px;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+  .print-sheet h2 {
+    margin: 16px 0 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #475569;
+  }
+  .print-muted {
+    margin: 0;
+    font-size: 10px;
+    color: #475569;
+  }
+  .print-sheet table {
+    width: 100%;
+    margin-top: 4px;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+  }
+  .print-sheet th,
+  .print-sheet td {
+    padding: 2px 4px;
+    border: 1px solid #cbd5e1;
+    text-align: right;
+  }
+  .print-sheet th {
+    background: #f1f5f9;
+    font-weight: 600;
+  }
+  .print-sheet .print-vector {
+    text-align: left;
+  }
+  .print-sheet .print-kv th {
+    width: 140px;
+    text-align: left;
+  }
+  .print-sheet .print-kv td {
+    text-align: left;
+  }
+  .print-sheet thead {
+    display: table-header-group;
+  }
+  .print-sheet tr {
+    break-inside: avoid;
+  }
+  .print-sheet .print-status-ok {
+    color: #15803d;
+    font-weight: 600;
+  }
+  .print-sheet .print-status-bad {
+    color: #b91c1c;
+    font-weight: 600;
+  }
+  .print-sheet .print-omitted {
+    text-align: center;
+    color: #475569;
+    font-style: italic;
+  }
+  .print-sheet .print-chart {
+    margin-top: 4px;
+    padding: 8px 10px 4px;
+    border: 1px solid #cbd5e1;
+    break-inside: avoid;
+  }
+  .print-sheet .print-chart svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .print-sheet .print-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    margin-bottom: 2px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: #334155;
+  }
+  .print-sheet .print-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .print-sheet .print-legend-scale {
+    margin-left: auto;
+    color: #64748b;
+  }
+  .print-sheet .print-note {
+    margin: 8px 0 0;
+    padding: 6px 9px;
+    border: 1px dashed #94a3b8;
+    font-size: 10px;
+    color: #334155;
   }
 }

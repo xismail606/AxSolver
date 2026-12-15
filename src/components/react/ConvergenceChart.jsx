@@ -1,3 +1,5 @@
+import { chartGeometry } from "../../lib/chartGeometry.js";
+
 /**
  * Convergence chart — hand-rolled responsive SVG (no chart library).
  * Log-scale error vs. iteration, decade gridlines, dashed tolerance line.
@@ -7,10 +9,6 @@
  *   tol    : tolerance ε (dashed reference line)
  */
 export default function ConvergenceChart({ series, tol }) {
-  const W = 860;
-  const H = 340;
-  const P = { l: 66, r: 26, t: 30, b: 48 };
-
   if (!series || series.length === 0 || series.every((s) => s.errors.length === 0)) {
     return (
       <div
@@ -23,47 +21,13 @@ export default function ConvergenceChart({ series, tol }) {
     );
   }
 
-  const floor = Math.max(tol * 1e-6, 1e-16);
-  const clamp = (e) =>
-    !Number.isFinite(e) ? 1e12 : Math.min(Math.max(e, floor), 1e12);
-
-  let lo = Infinity;
-  let hi = -Infinity;
-  let xMax = 1;
-  for (const s of series) {
-    s.errors.forEach((e, i) => {
-      const v = Math.log10(clamp(e));
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-      xMax = Math.max(xMax, i + 1);
-    });
-  }
-  const lt = Math.log10(clamp(tol));
-  lo = Math.min(lo, lt);
-  hi = Math.max(hi, lt);
-  if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
-    lo = -4;
-    hi = 1;
-  }
-  const padY = (hi - lo) * 0.1 + 0.05;
-  lo -= padY;
-  hi += padY;
-
-  const innerW = W - P.l - P.r;
-  const innerH = H - P.t - P.b;
-  const X = (k) => P.l + (xMax <= 1 ? innerW / 2 : ((k - 1) / (xMax - 1)) * innerW);
-  const Y = (v) => P.t + (1 - (Math.log10(clamp(v)) - lo) / (hi - lo)) * innerH;
-
-  // horizontal decade gridlines
-  const decades = [];
-  for (let d = Math.ceil(lo); d <= Math.floor(hi); d++) decades.push(d);
-
-  // x ticks: keep ~8 integers
-  const step = Math.max(1, Math.ceil(xMax / 8));
-  const xTicks = [];
-  for (let k = 1; k <= xMax; k += step) xTicks.push(k);
-
-  const hasTol = lt >= lo && lt <= hi;
+  const { W, H, P, innerW, innerH, X, Y, decades, xTicks, hasTol } = chartGeometry({
+    series,
+    tol,
+    width: 860,
+    height: 340,
+    padding: { l: 66, r: 26, t: 30, b: 48 },
+  });
 
   return (
     <div

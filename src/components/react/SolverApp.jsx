@@ -1,16 +1,41 @@
-import { useEffect, useMemo, useState } from "react";
-import { Play, RotateCcw, Zap } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+/* Layout effects run before paint (so a re-solve never flashes stale numbers),
+   but they do not exist during the server render. */
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+import { BookmarkPlus, Check, FileDown, Play, Printer, RotateCcw, Trash, Zap } from "lucide-react";
 import {
   METHOD_LABEL,
   METHOD_LIST,
   dominanceFlags,
   findDominantPermutation,
+  fmt6,
+  fmtErr,
+  residualInf,
   solveIterative,
 } from "../../lib/solver.js";
+import {
+  MAX_SAVED,
+  STORAGE_KEY,
+  buildEntry,
+  clearSaved,
+  formatStamp,
+  readSaved,
+  removeEntry,
+  saveEntry,
+} from "../../lib/savedSolutions.js";
 import ConvergenceChart from "./ConvergenceChart";
-import ErrorBoundary from "./ErrorBoundary";
 import FormulaPanel from "./FormulaPanel";
 import IterationTable from "./IterationTable";
+import PrintSheet from "./PrintSheet";
+
+const METHOD_SHORT = { jacobi: "Jacobi", seidel: "Seidel", sor: "SOR" };
+
+const methodTitle = (m) => (m === "compare" ? "Compare All" : METHOD_LABEL[m] || m);
+
+/* Live re-solve watches parameters only — cell edits stay manual. */
+const paramSignature = ({ n, method, tol, maxIter, omega }) =>
+  JSON.stringify([n, method, tol, maxIter, omega]);
 
 const CURVE_COLORS = {
   jacobi: "#ff7386", // error  family
@@ -65,6 +90,166 @@ function parseField(raw, label, problems) {
   return v;
 }
 
+/**
+ * Validate the grid, apply diagonal-dominance handling and run the solver(s).
+ * Pure — every state change it implies is returned to the caller, so a saved
+ * system can be restored and solved in one shot.
+ *
+ * @returns {{ ok:false, invalid:Set<string>, notice:{tag:string, texts:string[]} }
+ *        | { ok:true, invalid:Set<string>, notice:object|null, result:object,
+ *            cells:object|null, tableMethod:string }}
+ */
+function computeSolve({
+  n: size,
+  cells: grid,
+  method: meth,
+  tol: tolRaw,
+  maxIter: maxIterRaw,
+  omega: omegaRaw,
+}) {
+  const problems = [];
+  const bad = new Set();
+  const A = Array.from({ length: size }, () => Array(size).fill(0));
+  const b = Array(size).fill(0);
+  const x0 = Array(size).fill(0);
+
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      const v = parseField(grid.A[i][j], `A(${i + 1},${j + 1})`, problems);
+      if (v === null) bad.add(`A-${i}-${j}`);
+      else A[i][j] = v;
+    }
+    const vb = parseField(grid.b[i], `b(${i + 1})`, problems);
+    if (vb === null) bad.add(`b-${i}`);
+    else b[i] = vb;
+    const vx = parseField(grid.x0[i], `x₀(${i + 1})`, problems);
+    if (vx === null) bad.add(`x0-${i}`);
+    else x0[i] = vx;
+  }
+
+  const tolV = parseField(tolRaw, "Tolerance ε", problems);
+  if (tolV !== null && tolV <= 0) {
+    problems.push("Tolerance ε must be strictly positive.");
+    bad.add("tol");
+  }
+  const maxIterV = parseField(maxIterRaw, "Max iterations", problems);
+  if (maxIterV !== null && (!Number.isInteger(maxIterV) || maxIterV < 1)) {
+    problems.push("Max iterations must be a positive integer.");
+    bad.add("maxIter");
+  }
+  // The full iteration history is kept in state and rendered as table rows /
+  // chart points — an absurd cap would freeze (or crash) the tab.
+  if (maxIterV !== null && maxIterV > MAX_ITER_CAP) {
+    problems.push(`Max iterations is limited to ${MAX_ITER_CAP.toLocaleString("en-US")} to keep the page responsive.`);
+    bad.add("maxIter");
+  }
+  const needsOmega = meth === "sor" || meth === "compare";
+  let omegaV = 1.0;
+  if (needsOmega) {
+    omegaV = parseField(omegaRaw, "Relaxation ω", problems);
+    if (omegaV !== null && !(omegaV > 0 && omegaV < 2)) {
+      problems.push(`Relaxation ω must satisfy 0 < ω < 2 (got ${omegaV}).`);
+      bad.add("omega");
+    }
+  }
+
+  if (problems.length > 0) {
+    return { ok: false, invalid: bad, notice: { tag: "err", texts: problems } };
+  }
+
+  /* ---- diagonal dominance + automatic row swapping ---- */
+  const notes = [];
+  const flags = dominanceFlags(A);
+  let effectiveA = A.map((r) => r.slice());
+  let effectiveB = b.slice();
+  let permutedCells = null;
+
+  /* Mirror an automatic row permutation back into the visible input grid. */
+  const applyPermutation = (perm) => {
+    effectiveA = perm.map((r) => A[r].slice());
+    effectiveB = perm.map((r) => b[r]);
+    permutedCells = {
+      A: perm.map((r) => grid.A[r].slice()),
+      b: perm.map((r) => grid.b[r]),
+      x0: grid.x0.slice(),
+    };
+  };
+
+  if (flags.strict) {
+    // strictly dominant — guaranteed convergence, nothing to warn about
+  } else {
+    const { perm, kind } = findDominantPermutation(A);
+    const diagZero = A.some((row, i) => row[i] === 0);
+    const order = perm ? perm.map((p) => p + 1).join(", ") : "";
+
+    if (kind === "strict") {
+      applyPermutation(perm);
+      notes.push({ tag: "ok", text: `Rows were swapped (new order ← original rows: ${order}) to achieve STRICT diagonal dominance — convergence guaranteed.` });
+    } else if (kind === "weak") {
+      if (flags.weak && !diagZero) {
+        notes.push({ tag: "warn", text: "Matrix A is only weakly (not strictly) diagonally dominant — convergence is likely but not guaranteed." });
+      } else {
+        applyPermutation(perm);
+        notes.push({ tag: "warn", text: `Rows were swapped (new order ← original rows: ${order}) to achieve weak diagonal dominance — convergence is likely but not guaranteed.` });
+      }
+    } else if (kind === "nonzero") {
+      if (diagZero) {
+        applyPermutation(perm);
+        notes.push({ tag: "err", text: `Rows were swapped (new order ← original rows: ${order}) to remove zeros from the diagonal, but no arrangement is diagonally dominant — the iteration may diverge.` });
+      } else {
+        notes.push({ tag: "err", text: "Matrix A is not diagonally dominant and no row swap can improve it — the iteration may diverge." });
+      }
+    } else {
+      return {
+        ok: false,
+        invalid: new Set(),
+        notice: { tag: "err", texts: ["Zero pivot: A has a zero on the diagonal in every possible row arrangement — the iterative methods would divide by zero. Fix A so a full non-zero diagonal is possible."] },
+      };
+    }
+  }
+
+  /* ---- run the solver(s) ---- */
+  const methods = meth === "compare" ? METHOD_LIST : [meth];
+  const byMethod = {};
+  for (const m of methods) {
+    byMethod[m] = solveIterative(effectiveA, effectiveB, x0, m, tolV, maxIterV, omegaV);
+  }
+
+  const convergedList = methods.filter((m) => byMethod[m].converged);
+  const best = convergedList.length
+    ? convergedList.reduce((a, c) => (byMethod[c].iterations < byMethod[a].iterations ? c : a))
+    : methods[0];
+
+  /* Only warnings / errors become a slim notice banner — a clean solve
+     speaks through the stats, chart and table instead. */
+  const problemNotes = notes.filter((nt) => nt.tag !== "ok");
+  if (!convergedList.length) {
+    problemNotes.push({
+      tag: "err",
+      text: "No method produced a converged solution — try ω closer to 2, more iterations, or check diagonal dominance.",
+    });
+  }
+
+  return {
+    ok: true,
+    invalid: new Set(),
+    notice: problemNotes.length ? { tag: problemNotes[0].tag, texts: problemNotes.map((nt) => nt.text) } : null,
+    result: {
+      byMethod,
+      methods,
+      tol: tolV,
+      omega: omegaV,
+      maxIter: maxIterV,
+      best,
+      A: effectiveA,
+      b: effectiveB,
+      x0: x0.slice(),
+    },
+    cells: permutedCells,
+    tableMethod: best,
+  };
+}
+
 /* A labelled row of input cells, all equal width, aligned across A/b/x0. */
 function CellRow({ label, children }) {
   return (
@@ -94,6 +279,160 @@ function ControlBlock({ title, children }) {
   );
 }
 
+/* ---------------- saved-solutions library card ---------------- */
+
+const entryTitle = (entry) => `${methodTitle(entry.method)} · n = ${entry.n}`;
+
+function savedSummary(entry) {
+  const summary = entry.summary;
+  if (!summary || !Array.isArray(summary.methods) || summary.methods.length === 0) {
+    return "no summary";
+  }
+  return summary.methods
+    .map((item) => {
+      const status = item.converged
+        ? `${item.iterations} it.`
+        : item.diverged
+          ? "diverged"
+          : "no convergence";
+      return `${METHOD_SHORT[item.method] || item.method} ${status}`;
+    })
+    .join(" · ");
+}
+
+function SavedSolutions({ saved, onOpen, onPrint, onDelete, onClear }) {
+  return (
+    <section id="saved" className="spot scroll-mt-24 rounded-[18px] border border-white/[0.07] bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="font-mono text-[12px] uppercase tracking-[0.14em] text-code-faint">
+          saved solutions
+        </h3>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[11px] text-faint">
+            {saved.length} / {MAX_SAVED} · local to this browser
+          </span>
+          {saved.length > 0 && (
+            <button
+              type="button"
+              className="font-mono text-[11px] text-faint underline decoration-dotted underline-offset-4 transition-colors hover:text-error"
+              onClick={onClear}
+            >
+              clear all
+            </button>
+          )}
+        </div>
+      </div>
+
+      {saved.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center font-mono text-[12px] leading-relaxed text-code-faint">
+          $ nothing saved yet — solve a system and press <span className="text-code-ink">Save</span>.
+          <br />
+          kept in this browser only; clearing the browser&apos;s site data deletes it.
+        </p>
+      ) : (
+        <ul className="mt-4 max-h-[330px] space-y-1 overflow-y-auto pr-1">
+          {saved.map((entry, idx) => (
+            <li
+              key={entry.id}
+              className="flex items-center gap-2 rounded-xl border border-transparent px-2 py-2 transition-colors hover:border-white/[0.08] hover:bg-white/[0.03]"
+            >
+              <button
+                type="button"
+                className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+                onClick={() => onOpen(entry)}
+                aria-label={`Open saved solution ${entryTitle(entry)}`}
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-code font-mono text-[11.5px] text-accent">
+                  {idx + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13.5px] font-medium text-ink transition-colors group-hover:text-primary">
+                    {entryTitle(entry)}
+                  </span>
+                  <span className="block truncate font-mono text-[10.5px] text-faint">
+                    {formatStamp(entry.savedAt) || "saved"} · ε = {entry.tol} · {savedSummary(entry)}
+                  </span>
+                </span>
+              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => onPrint(entry)}
+                  title="Print / save as PDF"
+                  aria-label={`Export saved solution ${entryTitle(entry)} as PDF`}
+                >
+                  <Printer size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn icon-btn-danger"
+                  onClick={() => onDelete(entry)}
+                  title="Delete this saved solution"
+                  aria-label={`Delete saved solution ${entryTitle(entry)}`}
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/* ---------------- final solution vector ---------------- */
+
+function SolutionPanel({ result }) {
+  const valueText = (v) => (Number.isFinite(v) ? fmt6(v) : String(v));
+  return (
+    <section id="solution" className="spot rounded-[18px] border border-white/[0.07] bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h3 className="font-mono text-[12px] uppercase tracking-[0.14em] text-code-faint">
+          solution x*
+        </h3>
+        <span className="font-mono text-[11px] text-faint">residual ‖A·x* − b‖∞</span>
+      </div>
+      <div className="mt-4 space-y-3">
+        {result.methods.map((m) => {
+          const r = result.byMethod[m];
+          const residual = residualInf(result.A, result.b, r.finalX);
+          const color = r.converged ? "text-success" : r.diverged ? "text-error" : "text-warning";
+          return (
+            <div key={m} className="rounded-xl border border-white/[0.06] bg-code px-4 py-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <span className="font-mono text-[11.5px] text-code-faint">
+                  {METHOD_LABEL[m]}
+                  {m === "sor" ? ` · ω = ${result.omega}` : ""}
+                </span>
+                <span className={`font-mono text-[11px] ${color}`}>
+                  {r.converged
+                    ? `converged · ${r.iterations} it.`
+                    : r.diverged
+                      ? "diverged"
+                      : `no convergence in ${result.maxIter} it.`}
+                  {residual !== null && residual < Infinity ? ` · r∞ = ${fmtErr(residual)}` : ""}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-mono text-[13.5px] text-code-ink" dir="ltr">
+                <span className="text-code-faint">x⁽*⁾ =</span>
+                <span className="text-code-faint">(</span>
+                {r.finalX.map((v, j) => (
+                  <span key={j} className="rounded-md border border-white/[0.08] bg-surface px-2 py-[3px]">
+                    {valueText(v)}
+                  </span>
+                ))}
+                <span className="text-code-faint">)</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default function SolverApp() {
   const [n, setN] = useState(3);
   const [cells, setCells] = useState(() => template(3));
@@ -103,8 +442,12 @@ export default function SolverApp() {
   const [omega, setOmega] = useState("1.25");
   const [invalid, setInvalid] = useState(() => new Set());
   const [notice, setNotice] = useState(null); // { tag: "err"|"warn", texts[] } — only for problems
-  const [result, setResult] = useState(null); // { byMethod, methods, tol, omega, maxIter, best, A, b }
+  const [result, setResult] = useState(null); // { byMethod, methods, tol, omega, maxIter, best, A, b, x0 }
   const [tableMethod, setTableMethod] = useState("jacobi");
+  const [saved, setSaved] = useState([]); // localStorage library (filled after hydration)
+  const [saveMsg, setSaveMsg] = useState(null); // { tag: "ok"|"err", text }
+  const [printData, setPrintData] = useState(null); // report printed on the next tick
+  const lastSigRef = useRef(""); // params of the latest solve — skips a duplicate live re-solve
   const omegaNeeded = method === "sor" || method === "compare";
   const cols = Array.from({ length: n }, (_, j) => j);
 
@@ -155,142 +498,183 @@ export default function SolverApp() {
   };
 
   /* ---------------- solve ---------------- */
+  const currentInput = () => ({ n, cells, method, tol, maxIter, omega });
+
+  /* Apply a computeSolve() outcome to the screen. */
+  const applyOutcome = (out) => {
+    if (!out.ok) {
+      setInvalid(out.invalid);
+      setNotice(out.notice);
+      return false;
+    }
+    if (out.cells) setCells(out.cells); // rows were swapped for dominance
+    setInvalid(out.invalid);
+    setNotice(out.notice);
+    setResult(out.result);
+    setTableMethod(out.tableMethod);
+    return true;
+  };
+
   const solve = () => {
-    const problems = [];
-    const bad = new Set();
-    const A = Array.from({ length: n }, () => Array(n).fill(0));
-    const b = Array(n).fill(0);
-    const x0 = Array(n).fill(0);
+    const input = currentInput();
+    lastSigRef.current = paramSignature(input);
+    applyOutcome(computeSolve(input));
+  };
 
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        const v = parseField(cells.A[i][j], `A(${i + 1},${j + 1})`, problems);
-        if (v === null) bad.add(`A-${i}-${j}`);
-        else A[i][j] = v;
-      }
-      const vb = parseField(cells.b[i], `b(${i + 1})`, problems);
-      if (vb === null) bad.add(`b-${i}`);
-      else b[i] = vb;
-      const vx = parseField(cells.x0[i], `x₀(${i + 1})`, problems);
-      if (vx === null) bad.add(`x0-${i}`);
-      else x0[i] = vx;
-    }
-
-    const tolV = parseField(tol, "Tolerance ε", problems);
-    if (tolV !== null && tolV <= 0) {
-      problems.push("Tolerance ε must be strictly positive.");
-      bad.add("tol");
-    }
-    const maxIterV = parseField(maxIter, "Max iterations", problems);
-    if (maxIterV !== null && (!Number.isInteger(maxIterV) || maxIterV < 1)) {
-      problems.push("Max iterations must be a positive integer.");
-      bad.add("maxIter");
-    }
-    // The full iteration history is kept in state and rendered as table rows /
-    // chart points — an absurd cap would freeze (or crash) the tab.
-    if (maxIterV !== null && maxIterV > MAX_ITER_CAP) {
-      problems.push(`Max iterations is limited to ${MAX_ITER_CAP.toLocaleString("en-US")} to keep the page responsive.`);
-      bad.add("maxIter");
-    }
-    let omegaV = 1.0;
-    if (omegaNeeded) {
-      omegaV = parseField(omega, "Relaxation ω", problems);
-      if (omegaV !== null && !(omegaV > 0 && omegaV < 2)) {
-        problems.push(`Relaxation ω must satisfy 0 < ω < 2 (got ${omegaV}).`);
-        bad.add("omega");
-      }
-    }
-
-    if (problems.length > 0) {
-      setInvalid(bad);
-      setNotice({ tag: "err", texts: problems });
+  /* ---------------- saved solutions (browser storage) ---------------- */
+  const saveCurrent = () => {
+    const input = currentInput();
+    const out = computeSolve(input);
+    if (!out.ok) {
+      applyOutcome(out);
+      setSaveMsg({ tag: "err", text: "Fix the highlighted inputs, then solve again before saving." });
       return;
     }
-    setInvalid(new Set());
+    applyOutcome(out);
+    lastSigRef.current = paramSignature(input);
 
-    /* ---- diagonal dominance + automatic row swapping ---- */
-    const notes = [];
-    const flags = dominanceFlags(A);
-    let effectiveA = A.map((r) => r.slice());
-    let effectiveB = b.slice();
-
-    if (flags.strict) {
-      // strictly dominant — guaranteed convergence, nothing to warn about
-    } else {
-      const { perm, kind } = findDominantPermutation(A);
-      const diagZero = A.some((row, i) => row[i] === 0);
-      const order = perm ? perm.map((p) => p + 1).join(", ") : "";
-
-      if (kind === "strict") {
-        effectiveA = perm.map((r) => A[r].slice());
-        effectiveB = perm.map((r) => b[r]);
-        syncPermutation(perm);
-        notes.push({ tag: "ok", text: `Rows were swapped (new order ← original rows: ${order}) to achieve STRICT diagonal dominance — convergence guaranteed.` });
-      } else if (kind === "weak") {
-        if (flags.weak && !diagZero) {
-          notes.push({ tag: "warn", text: "Matrix A is only weakly (not strictly) diagonally dominant — convergence is likely but not guaranteed." });
-        } else {
-          effectiveA = perm.map((r) => A[r].slice());
-          effectiveB = perm.map((r) => b[r]);
-          syncPermutation(perm);
-          notes.push({ tag: "warn", text: `Rows were swapped (new order ← original rows: ${order}) to achieve weak diagonal dominance — convergence is likely but not guaranteed.` });
-        }
-      } else if (kind === "nonzero") {
-        if (diagZero) {
-          effectiveA = perm.map((r) => A[r].slice());
-          effectiveB = perm.map((r) => b[r]);
-          syncPermutation(perm);
-          notes.push({ tag: "err", text: `Rows were swapped (new order ← original rows: ${order}) to remove zeros from the diagonal, but no arrangement is diagonally dominant — the iteration may diverge.` });
-        } else {
-          notes.push({ tag: "err", text: "Matrix A is not diagonally dominant and no row swap can improve it — the iteration may diverge." });
-        }
-      } else {
-        setNotice({ tag: "err", texts: ["Zero pivot: A has a zero on the diagonal in every possible row arrangement — the iterative methods would divide by zero. Fix A so a full non-zero diagonal is possible."] });
-        return;
-      }
-    }
-
-    /* ---- run the solver(s) ---- */
-    const methods = method === "compare" ? METHOD_LIST : [method];
-    const byMethod = {};
-    for (const m of methods) {
-      byMethod[m] = solveIterative(effectiveA, effectiveB, x0, m, tolV, maxIterV, omegaV);
-    }
-
-    const convergedList = methods.filter((m) => byMethod[m].converged);
-    const best = convergedList.length
-      ? convergedList.reduce((a, c) => (byMethod[c].iterations < byMethod[a].iterations ? c : a))
-      : methods[0];
-
-    /* Only warnings / errors become a slim notice banner — a clean solve
-       speaks through the stats, chart and table instead. */
-    const problemNotes = notes.filter((nt) => nt.tag !== "ok");
-    if (!convergedList.length) {
-      problemNotes.push({
+    const entry = buildEntry({
+      ...input,
+      cells: out.cells ?? input.cells,
+      result: out.result,
+    });
+    const written = saveEntry(entry);
+    if (!written.ok) {
+      setSaveMsg({
         tag: "err",
-        text: "No method produced a converged solution — try ω closer to 2, more iterations, or check diagonal dominance.",
+        text:
+          written.reason === "quota"
+            ? "Browser storage is full — delete a few saved solutions and try again."
+            : "This browser blocks local storage, so the system could not be saved.",
       });
+      return;
     }
-    setNotice(problemNotes.length ? { tag: problemNotes[0].tag, texts: problemNotes.map((nt) => nt.text) } : null);
-
-    setResult({ byMethod, methods, tol: tolV, omega: omegaV, maxIter: maxIterV, best, A: effectiveA, b: effectiveB });
-    setTableMethod(best);
+    setSaved(written.list);
+    setSaveMsg({ tag: "ok", text: "Saved in this browser — cleared only with the browser's site data." });
   };
 
-  /** Mirror an automatic row permutation back into the visible input grid. */
-  const syncPermutation = (perm) => {
-    setCells((prev) => ({
-      A: perm.map((r) => prev.A[r].slice()),
-      b: perm.map((r) => prev.b[r]),
-      x0: prev.x0.slice(),
-    }));
+  const loadEntry = (entry) => {
+    const input = {
+      n: entry.n,
+      cells: entry.cells,
+      method: entry.method,
+      tol: entry.tol,
+      maxIter: entry.maxIter,
+      omega: entry.omega,
+    };
+    setN(input.n);
+    setCells(input.cells);
+    setMethod(input.method);
+    setTol(input.tol);
+    setMaxIter(input.maxIter);
+    setOmega(input.omega);
+    setInvalid(new Set());
+    setNotice(null);
+    setSaveMsg(null);
+    lastSigRef.current = paramSignature(input);
+    applyOutcome(computeSolve(input));
+    document.getElementById("solver")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const deleteEntry = (entry) => {
+    const written = removeEntry(entry.id);
+    setSaved(written.list);
+    if (!written.ok) {
+      setSaveMsg({ tag: "err", text: "Could not update browser storage." });
+    }
+  };
+
+  const clearLibrary = () => {
+    if (saved.length === 0) return;
+    if (!window.confirm("Delete all saved solutions from this browser? This cannot be undone.")) return;
+    const written = clearSaved();
+    setSaved(written.list);
+    if (!written.ok) {
+      setSaveMsg({ tag: "err", text: "Could not clear browser storage." });
+    }
+  };
+
+  /* ---------------- PDF export (browser print → save as PDF) ---------------- */
+  const printCurrent = () => {
+    const input = currentInput();
+    const out = computeSolve(input);
+    if (!out.ok) {
+      applyOutcome(out);
+      setSaveMsg({ tag: "err", text: "Fix the highlighted inputs before exporting a PDF." });
+      return;
+    }
+    applyOutcome(out);
+    lastSigRef.current = paramSignature(input);
+    setPrintData({
+      label: `${methodTitle(input.method)} · n = ${input.n}`,
+      savedAt: null,
+      method: input.method,
+      result: out.result,
+    });
+  };
+
+  const printEntry = (entry) => {
+    const input = {
+      n: entry.n,
+      cells: entry.cells,
+      method: entry.method,
+      tol: entry.tol,
+      maxIter: entry.maxIter,
+      omega: entry.omega,
+    };
+    const out = computeSolve(input);
+    if (!out.ok) {
+      setSaveMsg({ tag: "err", text: "This saved system no longer solves — open it to inspect the inputs." });
+      return;
+    }
+    setSaveMsg(null);
+    setPrintData({
+      label: `${methodTitle(entry.method)} · n = ${entry.n}`,
+      savedAt: entry.savedAt,
+      method: entry.method,
+      result: out.result,
+    });
+  };
+
+  /* ---------------- effects ---------------- */
+
+  /* localStorage is read after hydration — reading it during render would
+     desync the server-rendered markup. */
+  useEffect(() => {
+    setSaved(readSaved());
+    const sync = (event) => {
+      if (event.key === STORAGE_KEY) setSaved(readSaved());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!saveMsg) return undefined;
+    const timer = window.setTimeout(() => setSaveMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [saveMsg]);
+
+  /* The report sheet is rendered first, then the browser print dialog opens. */
+  useEffect(() => {
+    if (!printData) return undefined;
+    const clear = () => setPrintData(null);
+    window.addEventListener("afterprint", clear);
+    const timer = window.setTimeout(() => window.print(), 80);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", clear);
+    };
+  }, [printData]);
 
   /* ---------------- live re-solve ----------------
      Once a solve has happened, changing size / method / parameters
-     re-runs the solve immediately instead of wiping the results.     */
-  useEffect(() => {
+     re-runs the solve immediately instead of wiping the results.
+     Restoring a saved system already solved it, so an unchanged
+     parameter signature is skipped (no duplicate work).             */
+  useIsomorphicLayoutEffect(() => {
     if (result === null) return; // nothing solved yet — Solve stays manual
+    if (paramSignature({ n, method, tol, maxIter, omega }) === lastSigRef.current) return;
     solve();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [n, method, tol, maxIter, omega]);
@@ -313,16 +697,23 @@ export default function SolverApp() {
     }];
   }, [result]);
 
-  const tableResult = result ? result.byMethod[tableMethod] : null;
+  /* The selected parameters can change one render before the live re-solve
+     lands; fall back to a method the current result actually contains so the
+     transient render never reads an undefined entry. */
+  const tableResult = result
+    ? result.byMethod[tableMethod] ?? result.byMethod[result.methods[0]] ?? null
+    : null;
   const isCompare = method === "compare";
+  /* Summary is only shown once the result matches the selected method. */
+  const activeResult = result && !isCompare ? result.byMethod[method] : null;
 
   /* ---------------- render ---------------- */
   return (
     /* translate="no": page translators (Chrome auto-translate etc.) rewrite the
        translated text nodes, which can corrupt React's hydrated DOM and blank
        the whole island. Math content must stay verbatim anyway. */
-    <ErrorBoundary>
-      <div className="flex flex-col gap-6" translate="no">
+    <>
+      <div className="live-ui flex flex-col gap-6" translate="no">
       {/* ============ ONE CARD: input + size + method + parameters ============ */}
       <section className="spot rounded-[18px] border border-white/[0.07] bg-surface p-6">
         <h3 className="mb-5 font-mono text-[12px] uppercase tracking-[0.14em] text-code-faint">
@@ -405,14 +796,42 @@ export default function SolverApp() {
             </p>
 
             {/* actions live right under the matrix */}
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <button type="button" className="btn-white min-w-[180px] flex-1 sm:flex-none sm:px-10" onClick={solve}>
                 <Play size={15} /> Solve
               </button>
-              <button type="button" className="btn-dark btn-sm self-center" onClick={reset}>
+              <button type="button" className="btn-dark btn-sm" onClick={reset}>
                 <RotateCcw size={14} /> Reset
               </button>
+              <button
+                type="button"
+                className="btn-dark btn-sm"
+                onClick={saveCurrent}
+                title="Keep this solved system in this browser"
+              >
+                {saveMsg?.tag === "ok" ? <Check size={14} /> : <BookmarkPlus size={14} />}
+                {saveMsg?.tag === "ok" ? "Saved" : "Save"}
+              </button>
+              <button
+                type="button"
+                className="btn-dark btn-sm"
+                onClick={printCurrent}
+                title="Open the print dialog — choose 'Save as PDF'"
+              >
+                <FileDown size={14} /> PDF
+              </button>
             </div>
+
+            {saveMsg && (
+              <p
+                className={`mt-3 font-mono text-[11.5px] leading-relaxed ${
+                  saveMsg.tag === "ok" ? "text-success" : "text-error"
+                }`}
+                role="status"
+              >
+                {saveMsg.text}
+              </p>
+            )}
           </div>
 
           {/* ---- size / method / parameters (merged into the same card) ---- */}
@@ -519,6 +938,15 @@ export default function SolverApp() {
         </div>
       </section>
 
+      {/* ==================== SAVED SOLUTIONS (browser storage) ==================== */}
+      <SavedSolutions
+        saved={saved}
+        onOpen={loadEntry}
+        onPrint={printEntry}
+        onDelete={deleteEntry}
+        onClear={clearLibrary}
+      />
+
       {/* ==================== RESULTS ==================== */}
       <FormulaPanel method={method} />
 
@@ -586,6 +1014,8 @@ export default function SolverApp() {
         </section>
       )}
 
+      {result && <SolutionPanel result={result} />}
+
       <ConvergenceChart series={chartSeries} tol={result ? result.tol : Number(tol) || 1e-4} />
 
       {tableResult ? (
@@ -602,14 +1032,17 @@ export default function SolverApp() {
         </div>
       )}
 
-      {result && (
+      {result && (isCompare || activeResult) && (
         <p className="rounded-full border border-white/[0.07] bg-surface px-5 py-3 font-mono text-[12.5px] text-accent">
           <Zap size={12} className="mr-2 inline text-primary" />
-          {isCompare ? compareSummary(result) : `${METHOD_LABEL[method]}: ${result.byMethod[method].message}`}
+          {isCompare ? compareSummary(result) : `${METHOD_LABEL[method]}: ${activeResult.message}`}
         </p>
       )}
       </div>
-    </ErrorBoundary>
+
+      {/* Print-only report — hidden on screen, shown by @media print. */}
+      {printData && <PrintSheet data={printData} />}
+    </>
   );
 }
 

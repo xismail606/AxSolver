@@ -55,6 +55,16 @@ Shared numerical behaviour in both versions:
 </p>
 
 <p align="center">
+  <img src="docs/web-saved.png" alt="Web version — saved solutions kept in the browser" width="820" /><br/>
+  <sub><b>Saved solutions</b> — every solve can be kept in this browser; opening an entry restores the inputs and the full solution</sub>
+</p>
+
+<p align="center">
+  <img src="docs/web-pdf.png" alt="PDF report produced by the browser's print dialog" width="720" /><br/>
+  <sub><b>PDF report</b> — system, parameters, <code>x*</code> per method with residuals, the convergence chart and the iteration log</sub>
+</p>
+
+<p align="center">
   <img src="docs/desktop-solve.png" alt="Desktop version — light theme" width="760" /><br/>
   <sub><b>Desktop version (Python)</b> — light theme, with the formula panel, iteration table and convergence plot</sub>
 </p>
@@ -79,6 +89,37 @@ Shared numerical behaviour in both versions:
   `100`), relaxation `ω` (default `1.25`, SOR only).
 - Zero-pivot protection: a system with no possible non-zero diagonal is
   rejected before dividing by zero.
+- **Saved solutions** — keep any solved system in this browser and reopen it
+  later with its inputs and full solution — no account, no upload (details
+  below).
+- **PDF export** — a print-ready report of the solve, chart included; the
+  browser's print dialog saves it as PDF (details below).
+
+### Saved solutions & PDF
+
+The **Save** button keeps the current problem next to **Solve**; the printer
+icon on any saved entry (or the **PDF** button) produces the report.
+
+- Stored in `localStorage` under `axsolver.saved.v1`, limited to 30 entries.
+  Only the inputs are stored — `A`, `b`, `x⁽⁰⁾`, the method and the parameters
+  `ε`, max iterations, `ω` — plus a one-line summary (iterations / converged
+  per method). The iteration history is not stored: the entry is solved again
+  on open, so the table, chart and residuals are always the real computation
+  for the code that is running.
+- Saving the same inputs twice updates that entry instead of adding a new one
+  (the signature is the input grid + method + parameters).
+- Entries are per browser profile and per origin. They survive reloads, tab
+  closes and browser restarts, and disappear only when the browser's own
+  *clear site data* removes them. Nothing is uploaded; there is no account and
+  no server-side copy.
+- Corrupt, foreign or outdated entries are dropped on read instead of
+  breaking the list, and a `storage` event keeps several open tabs in sync.
+- **PDF** opens the browser's print dialog on a print-only stylesheet
+  (`.print-sheet`) — choose *Save as PDF* there. The report contains the system
+  table, the parameters, `x*` and `‖A·x* − b‖∞` per method, the log-scale
+  convergence chart (one curve per method, dashed `ε` line) and the iteration
+  log, trimmed to the first 80 + last 40 rows with an "omitted" note when the
+  history is longer.
 
 ### Run it
 
@@ -121,8 +162,12 @@ src/
     ConvergenceChart.jsx       log-scale error chart
     IterationTable.jsx         step-by-step iteration table
     FormulaPanel.jsx           method formulas (KaTeX)
+    PrintSheet.jsx             print-only PDF report
+    PrintChart.jsx             print-only convergence chart
     Navbar.jsx
   lib/solver.js                numerical engine (JS port of the desktop solver)
+  lib/chartGeometry.js         shared log-scale axes for both charts
+  lib/savedSolutions.js        saved-solution library (browser localStorage)
 AxSolver_python/               desktop version (Python)
 docs/                          screenshots used by the READMEs
 ```
